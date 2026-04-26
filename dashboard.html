@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseAPI — Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #131920;
+    --border: #1e2d3d;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --up: #3fb950;
+    --up-glow: rgba(63,185,80,0.15);
+    --down: #f85149;
+    --down-glow: rgba(248,81,73,0.15);
+    --accent: #58a6ff;
+    --accent-glow: rgba(88,166,255,0.1);
+    --warn: #d29922;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(88,166,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(88,166,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* Header */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 0;
+    position: sticky;
+    top: 0;
+    background: rgba(8,12,16,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--up);
+    box-shadow: 0 0 12px var(--up);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 12px var(--up); }
+    50% { opacity: 0.6; box-shadow: 0 0 4px var(--up); }
+  }
+
+  .logo-text {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .refresh-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .refresh-btn:hover { color: var(--text); border-color: var(--accent); background: var(--accent-glow); }
+
+  .last-updated {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    opacity: 0.6;
+  }
+
+  .stat-card.up::before { background: var(--up); }
+  .stat-card.down::before { background: var(--down); }
+  .stat-card.warn::before { background: var(--warn); }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .stat-value.up { color: var(--up); }
+  .stat-value.down { color: var(--down); }
+  .stat-value.warn { color: var(--warn); }
+  .stat-value.accent { color: var(--accent); }
+
+  /* Main content */
+  .main { padding: 24px 0; }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+  }
+
+  /* Target cards */
+  .targets-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .target-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .target-card:hover {
+    border-color: var(--accent);
+    background: var(--surface2);
+    transform: translateX(2px);
+  }
+
+  .target-card.expanded { border-color: var(--border); }
+
+  .target-card-main {
+    display: grid;
+    grid-template-columns: 24px 1fr auto auto auto;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .status-dot.up {
+    background: var(--up);
+    box-shadow: 0 0 8px var(--up);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  .status-dot.down {
+    background: var(--down);
+    box-shadow: 0 0 8px var(--down);
+  }
+
+  .status-dot.unknown {
+    background: var(--muted);
+  }
+
+  .target-info { min-width: 0; }
+
+  .target-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .target-url {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .target-status {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  .target-status.up { background: var(--up-glow); color: var(--up); border: 1px solid rgba(63,185,80,0.3); }
+  .target-status.down { background: var(--down-glow); color: var(--down); border: 1px solid rgba(248,81,73,0.3); }
+  .target-status.unknown { background: rgba(125,133,144,0.1); color: var(--muted); border: 1px solid var(--border); }
+
+  .target-response {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    text-align: right;
+    min-width: 70px;
+  }
+
+  .target-response.fast { color: var(--up); }
+  .target-response.medium { color: var(--warn); }
+  .target-response.slow { color: var(--down); }
+
+  .target-chevron {
+    color: var(--muted);
+    font-size: 12px;
+    transition: transform 0.2s;
+  }
+
+  .target-card.expanded .target-chevron { transform: rotate(90deg); }
+
+  /* History panel */
+  .history-panel {
+    display: none;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .target-card.expanded .history-panel { display: block; }
+
+  .history-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+
+  .history-bars {
+    display: flex;
+    gap: 3px;
+    align-items: flex-end;
+    height: 40px;
+    margin-bottom: 10px;
+  }
+
+  .history-bar {
+    flex: 1;
+    border-radius: 2px;
+    min-height: 4px;
+    position: relative;
+    cursor: default;
+    transition: opacity 0.2s;
+  }
+
+  .history-bar:hover { opacity: 0.8; }
+  .history-bar.up { background: var(--up); }
+  .history-bar.down { background: var(--down); }
+  .history-bar.empty { background: var(--border); }
+
+  .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .history-list::-webkit-scrollbar { width: 4px; }
+  .history-list::-webkit-scrollbar-track { background: transparent; }
+  .history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .history-row {
+    display: grid;
+    grid-template-columns: 60px 1fr 90px;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(30,45,61,0.5);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .history-status.up { color: var(--up); }
+  .history-status.down { color: var(--down); }
+  .history-ms { color: var(--muted); text-align: right; }
+  .history-time { color: var(--muted); }
+
+  /* Loading & error states */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 60px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    gap: 10px;
+  }
+
+  .loading-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: loading-bounce 1s ease-in-out infinite;
+  }
+  .loading-dot:nth-child(2) { animation-delay: 0.15s; }
+  .loading-dot:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes loading-bounce {
+    0%, 100% { opacity: 0.3; transform: translateY(0); }
+    50% { opacity: 1; transform: translateY(-4px); }
+  }
+
+  .error-state {
+    text-align: center;
+    padding: 60px;
+    color: var(--down);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .error-state p { margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  /* Uptime bar */
+  .uptime-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .uptime-bar-bg {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .uptime-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--up);
+    transition: width 0.6s ease;
+  }
+
+  .uptime-pct {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  /* Fade in animation */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .target-card {
+    animation: fadeInUp 0.3s ease forwards;
+  }
+
+  .target-card:nth-child(1) { animation-delay: 0.05s; }
+  .target-card:nth-child(2) { animation-delay: 0.1s; }
+  .target-card:nth-child(3) { animation-delay: 0.15s; }
+  .target-card:nth-child(4) { animation-delay: 0.2s; }
+  .target-card:nth-child(5) { animation-delay: 0.25s; }
+  .target-card:nth-child(6) { animation-delay: 0.3s; }
+  .target-card:nth-child(7) { animation-delay: 0.35s; }
+  .target-card:nth-child(8) { animation-delay: 0.4s; }
+  .target-card:nth-child(9) { animation-delay: 0.45s; }
+  .target-card:nth-child(10) { animation-delay: 0.5s; }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--accent-glow);
+    color: var(--accent);
+    border: 1px solid rgba(88,166,255,0.2);
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-pulse"></div>
+        <div class="logo-text">Pulse<span>API</span> Monitor</div>
+      </div>
+      <div class="header-right">
+        <span class="last-updated" id="last-updated">—</span>
+        <button class="refresh-btn" onclick="loadAll()">↻ REFRESH</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <div class="stats-bar">
+    <div class="stat-card up">
+      <div class="stat-label">Services Up</div>
+      <div class="stat-value up" id="stat-up">—</div>
+    </div>
+    <div class="stat-card down">
+      <div class="stat-label">Services Down</div>
+      <div class="stat-value down" id="stat-down">—</div>
+    </div>
+    <div class="stat-card warn">
+      <div class="stat-label">Avg Response</div>
+      <div class="stat-value warn" id="stat-avg">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Monitored</div>
+      <div class="stat-value accent" id="stat-total">—</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="section-header">
+      <div class="section-title">// monitored services</div>
+      <div class="badge">AUTO REFRESH 30s</div>
+    </div>
+    <div class="targets-grid" id="targets-grid">
+      <div class="loading">
+        <div class="loading-dot"></div>
+        <div class="loading-dot"></div>
+        <div class="loading-dot"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8080';
+let historyCache = {};
+
+function formatTime(ms) {
+  if (!ms && ms !== 0) return '—';
+  if (ms < 1000) return ms + 'ms';
+  return (ms / 1000).toFixed(1) + 's';
+}
+
+function responseClass(ms) {
+  if (!ms) return '';
+  if (ms < 500) return 'fast';
+  if (ms < 1500) return 'medium';
+  return 'slow';
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function barHeight(ms, maxMs) {
+  if (!ms || maxMs === 0) return 4;
+  return Math.max(4, Math.round((ms / maxMs) * 36));
+}
+
+async function fetchHistory(targetId) {
+  try {
+    const res = await fetch(`${API}/targets/${targetId}/history`);
+    if (!res.ok) return [];
+    return await res.json();
+  } catch { return []; }
+}
+
+async function toggleHistory(card, targetId) {
+  const isExpanded = card.classList.contains('expanded');
+  document.querySelectorAll('.target-card.expanded').forEach(c => c.classList.remove('expanded'));
+  if (isExpanded) return;
+
+  card.classList.add('expanded');
+  const panel = card.querySelector('.history-panel');
+  panel.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:11px;padding:8px 0">Loading history...</div>';
+
+  const history = await fetchHistory(targetId);
+  historyCache[targetId] = history;
+
+  if (!history || history.length === 0) {
+    panel.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:11px;padding:8px 0">No history yet — wait for next check cycle</div>';
+    return;
+  }
+
+  const maxMs = Math.max(...history.map(h => h.response_time_ms || 0));
+  const upCount = history.filter(h => h.status === 'up').length;
+  const uptimePct = Math.round((upCount / history.length) * 100);
+
+  const barsHtml = history.slice().reverse().map(h => {
+    const h_px = barHeight(h.response_time_ms, maxMs);
+    return `<div class="history-bar ${h.status || 'empty'}" style="height:${h_px}px" title="${h.status} — ${formatTime(h.response_time_ms)}"></div>`;
+  }).join('');
+
+  const rowsHtml = history.map(h => `
+    <div class="history-row">
+      <span class="history-status ${h.status}">${h.status === 'up' ? '● UP' : '● DOWN'}</span>
+      <span class="history-time">${formatDate(h.checked_at)}</span>
+      <span class="history-ms ${responseClass(h.response_time_ms)}">${formatTime(h.response_time_ms)}</span>
+    </div>
+  `).join('');
+
+  panel.innerHTML = `
+    <div class="history-label">Response time — last ${history.length} checks</div>
+    <div class="history-bars">${barsHtml}</div>
+    <div class="uptime-row">
+      <span style="font-family:var(--mono);font-size:10px;color:var(--muted)">UPTIME</span>
+      <div class="uptime-bar-bg"><div class="uptime-bar-fill" style="width:${uptimePct}%"></div></div>
+      <span class="uptime-pct">${uptimePct}%</span>
+    </div>
+    <div style="height:12px"></div>
+    <div class="history-label">Recent checks</div>
+    <div class="history-list">${rowsHtml}</div>
+  `;
+}
+
+async function loadAll() {
+  const grid = document.getElementById('targets-grid');
+  const now = new Date().toLocaleTimeString('en-IN');
+  document.getElementById('last-updated').textContent = 'Updated ' + now;
+
+  try {
+    const res = await fetch(`${API}/targets`);
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    const targets = await res.json();
+
+    if (!targets || targets.length === 0) {
+      grid.innerHTML = '<div class="empty-state">No targets yet — add some via POST /targets</div>';
+      return;
+    }
+
+    // Fetch latest history for each target to get current status
+    const historyPromises = targets.map(t => fetchHistory(t.id));
+    const histories = await Promise.all(historyPromises);
+
+    let upCount = 0, downCount = 0, totalMs = 0, msCount = 0;
+
+    const cards = targets.map((target, i) => {
+      const history = histories[i] || [];
+      const latest = history[0];
+      const status = latest ? latest.status : 'unknown';
+      const lastMs = latest ? latest.response_time_ms : null;
+
+      if (status === 'up') upCount++;
+      else if (status === 'down') downCount++;
+      if (lastMs) { totalMs += lastMs; msCount++; }
+
+      return { target, history, status, lastMs };
+    });
+
+    document.getElementById('stat-up').textContent = upCount;
+    document.getElementById('stat-down').textContent = downCount;
+    document.getElementById('stat-avg').textContent = msCount ? formatTime(Math.round(totalMs / msCount)) : '—';
+    document.getElementById('stat-total').textContent = targets.length;
+
+    grid.innerHTML = cards.map(({ target, status, lastMs }) => `
+      <div class="target-card" onclick="toggleHistory(this, ${target.id})" id="card-${target.id}">
+        <div class="target-card-main">
+          <div class="status-dot ${status}"></div>
+          <div class="target-info">
+            <div class="target-name">${target.name}</div>
+            <div class="target-url">${target.url}</div>
+          </div>
+          <div class="target-status ${status}">${status === 'unknown' ? 'PENDING' : status.toUpperCase()}</div>
+          <div class="target-response ${responseClass(lastMs)}">${formatTime(lastMs)}</div>
+          <div class="target-chevron">▶</div>
+        </div>
+        <div class="history-panel"></div>
+      </div>
+    `).join('');
+
+  } catch (err) {
+    grid.innerHTML = `
+      <div class="error-state">
+        ⚠ Cannot connect to PulseAPI
+        <p>Make sure server is running on localhost:8080</p>
+        <p style="margin-top:4px;color:var(--down);font-size:10px">${err.message}</p>
+      </div>
+    `;
+    document.getElementById('stat-up').textContent = '—';
+    document.getElementById('stat-down').textContent = '—';
+    document.getElementById('stat-avg').textContent = '—';
+    document.getElementById('stat-total').textContent = '—';
+  }
+}
+
+// Auto refresh every 30 seconds
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>
